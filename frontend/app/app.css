@@ -202,3 +202,5 @@ input:focus, select:focus { border-color: #a6b49a; }
 .public-service-card p { margin: 0; color: #a4a69d; font-size: 12px; line-height: 1.6; }
 .public-service-card span { color: #c6d2b9; font-size: 13px; }
 @media (max-width: 760px) { .public-profile-layout { grid-template-columns: 1fr; } .public-services-section { grid-column: auto; } }
+
+.public-user-description { color: #b2b4ac; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
