@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { getPublicUser, getUserReviews, type PublicUser, type Review } from "../lib/api";
+import { getPublicUser, getUserReviews, getUserServices, type PublicUser, type Review, type Service } from "../lib/api";
 
 export function meta() {
   return [{ title: "Профиль участника — Self Market" }];
@@ -10,6 +10,7 @@ export default function UserDetailPage() {
   const { userId } = useParams();
   const [user, setUser] = useState<PublicUser | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [message, setMessage] = useState("Загружаем профиль…");
 
   useEffect(() => {
@@ -19,10 +20,11 @@ export default function UserDetailPage() {
       setMessage("Войдите в аккаунт, чтобы посмотреть профиль.");
       return;
     }
-    Promise.all([getPublicUser(id, token), getUserReviews(id)])
-      .then(([profile, userReviews]) => {
+    Promise.all([getPublicUser(id, token), getUserReviews(id), getUserServices(id)])
+      .then(([profile, userReviews, userServices]) => {
         setUser(profile);
         setReviews(userReviews);
+        setServices(userServices);
         setMessage("");
       })
       .catch((error) => setMessage(error instanceof Error ? error.message : "Не удалось загрузить профиль"));
@@ -58,6 +60,14 @@ export default function UserDetailPage() {
           </div>
           {user.first_service && <div className="public-service"><span>Предлагает услугу</span><strong>{user.first_service.title}</strong><small>{user.first_service.price} ч</small></div>}
         </aside>
+
+        <section className="public-services-section">
+          <div className="section-heading"><div><p className="eyebrow">ЧЕМ МОЖЕТ ПОМОЧЬ</p><h2>Услуги участника</h2></div><span className="count">{services.length}</span></div>
+          {services.length === 0 ? <p className="muted">Пока нет опубликованных услуг.</p> :
+            <div className="public-service-list">{services.map((service) => <article className="public-service-card" key={service.id}>
+              <strong>{service.title}</strong><p>{service.description}</p><span>{service.price} ч</span>
+            </article>)}</div>}
+        </section>
 
         <section className="reviews-section">
           <div className="section-heading"><div><p className="eyebrow">ОТЗЫВЫ</p><h2>Что говорят о пользователе</h2></div><span className="count">{reviews.length}</span></div>
