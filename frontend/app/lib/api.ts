@@ -213,3 +213,16 @@ export function createReview(orderId: number, rate: number, comment: string, tok
     body: JSON.stringify({ rate, comment: comment.trim() || null }),
   }, token);
 }
+
+
+export function acceptOrder(orderId: number, token: string) {
+  return request<Order>(`/orders/${orderId}/accept`, { method: "POST" }, token);
+}
+
+export function completeOrder(orderId: number, token: string) {
+  return request<Order>(`/orders/${orderId}/complete`, { method: "POST" }, token);
+}
+
+export function confirmOrder(orderId: number, token: string) {
+  return request<Order>(`/orders/${orderId}/confirm`, { method: "POST" }, token);
+}
