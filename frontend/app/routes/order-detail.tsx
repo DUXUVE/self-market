@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import {
+  acceptOrder,
   applyToOrder,
+  completeOrder,
+  confirmOrder,
   createReview,
   getCategories,
+  getChats,
   getMe,
   getOrder,
   getUserReviews,
   getWalletOperations,
   type Category,
+  type Chat,
   type Order,
   type Review,
   type User,
@@ -26,46 +31,91 @@ export default function OrderDetailPage() {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState("");
   const [operations, setOperations] = useState<WalletOperation[]>([]);
+  const [hasApplied, setHasApplied] = useState(false);
   const [contractorReviews, setContractorReviews] = useState<Review[]>([]);
   const [rate, setRate] = useState("5");
   const [comment, setComment] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
+  async function refreshOrderData(savedToken: string, currentOrder?: Order) {
+    const orderData = currentOrder ?? await getOrder(Number(orderId));
+    setOrder(orderData);
+    if (savedToken) {
+      const [history, chats] = await Promise.all([
+        getWalletOperations(savedToken),
+        getChats(savedToken),
+      ]);
+      setOperations(history.filter((item) => item.order_id === orderData.id));
+      setHasApplied(chats.some((chat: Chat) => chat.order_id === orderData.id && chat.sender_id === user?.id));
+    }
+    if (orderData.contractor_id !== null) {
+      setContractorReviews(await getUserReviews(orderData.contractor_id));
+    } else {
+      setContractorReviews([]);
+    }
+  }
+
   useEffect(() => {
+    let active = true;
     const savedToken = window.localStorage.getItem("self-market-token") || "";
     setToken(savedToken);
+
     Promise.all([
       getOrder(Number(orderId)),
       getCategories(),
       savedToken ? getMe(savedToken) : Promise.resolve(null),
     ]).then(async ([orderData, categoryList, currentUser]) => {
+      if (!active) return;
       setOrder(orderData);
       setCategories(categoryList);
       setUser(currentUser);
       if (savedToken && currentUser) {
-        const history = await getWalletOperations(savedToken);
+        const [history, chats] = await Promise.all([
+          getWalletOperations(savedToken),
+          getChats(savedToken),
+        ]);
+        if (!active) return;
         setOperations(history.filter((item) => item.order_id === orderData.id));
+        setHasApplied(chats.some((chat: Chat) => chat.order_id === orderData.id && chat.sender_id === currentUser.id));
       }
       if (orderData.contractor_id !== null) {
         const reviews = await getUserReviews(orderData.contractor_id);
-        setContractorReviews(reviews);
+        if (active) setContractorReviews(reviews);
       }
-    }).catch((error) => setMessage(error instanceof Error ? error.message : "Не удалось загрузить заказ"));
+    }).catch((error) => {
+      if (active) setMessage(error instanceof Error ? error.message : "Не удалось загрузить заказ");
+    });
+    return () => { active = false; };
   }, [orderId]);
 
-  async function handleApply() {
-    if (!token) {
-      setMessage("Чтобы откликнуться, сначала войдите в аккаунт.");
+  async function runOrderAction(action: "apply" | "accept" | "complete" | "confirm") {
+    if (!token || !order) {
+      setMessage("Сначала войдите в аккаунт.");
       return;
     }
     setBusy(true);
     setMessage("");
     try {
-      await applyToOrder(Number(orderId), token);
-      setMessage("Отклик отправлен! Заказчик сможет увидеть вашу заявку.");
+      if (action === "apply") {
+        await applyToOrder(order.id, token);
+        setHasApplied(true);
+        setMessage("Отклик отправлен. Теперь можно принять заказ, если вы договорились с заказчиком.");
+      } else {
+        const updated = action === "accept"
+          ? await acceptOrder(order.id, token)
+          : action === "complete"
+            ? await completeOrder(order.id, token)
+            : await confirmOrder(order.id, token);
+        setOrder(updated);
+        await refreshOrderData(token, updated);
+        if (action === "accept") setMessage("Заказ принят. Часы заказчика заморожены.");
+        if (action === "complete") setMessage("Вы отметили заказ выполненным. Ждём подтверждения заказчика.");
+        if (action === "confirm") setMessage("Выполнение подтверждено. Часы переведены исполнителю.");
+        if (action === "confirm") setUser(await getMe(token));
+      }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Не удалось отправить отклик");
+      setMessage(error instanceof Error ? error.message : "Не удалось выполнить действие");
     } finally {
       setBusy(false);
     }
@@ -80,8 +130,7 @@ export default function OrderDetailPage() {
       await createReview(order.id, Number(rate), comment, token);
       setMessage("Спасибо! Ваш отзыв сохранён.");
       if (order.contractor_id !== null) {
-        const reviews = await getUserReviews(order.contractor_id);
-        setContractorReviews(reviews);
+        setContractorReviews(await getUserReviews(order.contractor_id));
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Не удалось сохранить отзыв");
@@ -96,8 +145,10 @@ export default function OrderDetailPage() {
 
   const category = categories.find((item) => item.id === order.category_id)?.title ?? "Другое";
   const operation = operations[0];
+  const isOwner = user?.id === order.user_id;
+  const isContractor = user?.id === order.contractor_id;
   const existingReview = contractorReviews.some((review) => review.order_id === order.id);
-  const canReview = user?.id === order.user_id && operation?.status === "completed" && !existingReview;
+  const canReview = isOwner && operation?.status === "completed" && !existingReview;
 
   return (
     <main className="app-shell">
@@ -123,15 +174,19 @@ export default function OrderDetailPage() {
         {order.contractor_id !== null && <p className="muted">Исполнитель: <a className="back-link" href={`/users/${order.contractor_id}`}>Посмотреть профиль и отзывы →</a></p>}
         {message && <p className="notice">{message}</p>}
         <div className="details-actions">
-          {user?.id === order.user_id ? <span className="muted">Это ваш заказ</span> :
-            order.contractor_id === null ? <button className="primary-button" onClick={handleApply} disabled={busy}>{busy ? "Отправляем…" : "Откликнуться на заказ"}</button> :
-            <span className="muted">На этот заказ уже назначен исполнитель.</span>}
+          {isOwner ? <span className="muted">Это ваш заказ</span> :
+            order.contractor_id === null && !hasApplied ? <button className="primary-button" onClick={() => runOrderAction("apply")} disabled={busy}>{busy ? "Подождите…" : "Откликнуться на заказ"}</button> :
+            order.contractor_id === null && hasApplied ? <button className="primary-button" onClick={() => runOrderAction("accept")} disabled={busy}>{busy ? "Подождите…" : "Принять заказ"}</button> :
+            isContractor && operation?.status === "frozen" ? <button className="primary-button" onClick={() => runOrderAction("complete")} disabled={busy}>{busy ? "Подождите…" : "Отметить как выполненное"}</button> :
+            isOwner && operation?.status === "awaiting_confirmation" ? <button className="primary-button" onClick={() => runOrderAction("confirm")} disabled={busy}>{busy ? "Подождите…" : "Подтвердить выполнение"}</button> :
+            <span className="muted">{operation?.status === "completed" ? "Заказ завершён" : "Заказ находится в работе."}</span>}
+          <a className="back-link" href="/chats">Сообщения</a>
           <a className="back-link" href="/">К списку заказов</a>
         </div>
       </article>
 
-      {user?.id === order.user_id && operation?.status === "awaiting_confirmation" &&
-        <section className="review-form-card"><h2>Заказ ожидает подтверждения</h2><p className="muted">Исполнитель отметил заказ выполненным. После подтверждения можно будет оставить отзыв.</p></section>}
+      {isOwner && operation?.status === "awaiting_confirmation" &&
+        <section className="review-form-card"><h2>Заказ ожидает подтверждения</h2><p className="muted">Исполнитель отметил заказ выполненным. Проверьте результат и подтвердите выполнение, чтобы перевести ему часы.</p></section>}
 
       {canReview && <section className="review-form-card">
         <p className="eyebrow">ОБРАТНАЯ СВЯЗЬ</p><h2>Оцените исполнителя</h2>
@@ -147,7 +202,7 @@ export default function OrderDetailPage() {
         </form>
       </section>}
 
-      {user?.id === order.user_id && existingReview && <section className="review-form-card"><h2>Отзыв уже оставлен</h2><p className="muted">Спасибо, что поделились впечатлениями об обмене.</p></section>}
+      {isOwner && existingReview && <section className="review-form-card"><h2>Отзыв уже оставлен</h2><p className="muted">Спасибо, что поделились впечатлениями об обмене.</p></section>}
     </main>
   );
 }
