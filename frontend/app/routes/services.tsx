@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createService, getCategories, getServices, type Category, type Service } from "../lib/api";
+import { createService, getCategories, getServices, searchHelpers, type Category, type PublicUser, type Service } from "../lib/api";
 
 export function meta() {
   return [
@@ -10,6 +10,10 @@ export function meta() {
 
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
+  const [helpers, setHelpers] = useState<PublicUser[]>([]);
+  const [helperCity, setHelperCity] = useState("");
+  const [minRating, setMinRating] = useState("");
+  const [helperMessage, setHelperMessage] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [token, setToken] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -40,6 +44,19 @@ export default function ServicesPage() {
       setServices(await getServices(nextCategoryId));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Не удалось загрузить услуги");
+    }
+  }
+
+  async function handleSearchHelpers(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) { setHelperMessage("Войдите в аккаунт, чтобы искать исполнителей."); return; }
+    try {
+      setHelperMessage("Ищем исполнителей…");
+      const result = await searchHelpers({ city: helperCity, category_id: categoryId, min_rating: minRating }, token);
+      setHelpers(result);
+      setHelperMessage(result.length ? "" : "Подходящих исполнителей пока нет.");
+    } catch (error) {
+      setHelperMessage(error instanceof Error ? error.message : "Не удалось выполнить поиск");
     }
   }
 
@@ -89,6 +106,27 @@ export default function ServicesPage() {
         <p className="eyebrow">СООБЩЕСТВО SELF MARKET</p>
         <h1>Услуги участников</h1>
         <p className="muted">Делитесь своими навыками и находите тех, кто может помочь.</p>
+      </section>
+
+      <section className="helper-search-section">
+        <div className="section-heading"><div><p className="eyebrow">НАЙТИ ПОМОЩЬ</p><h2>Поиск исполнителей</h2></div></div>
+        <form className="filters" onSubmit={handleSearchHelpers}>
+          <input value={helperCity} onChange={(event) => setHelperCity(event.target.value)} placeholder="Город исполнителя" />
+          <select value={minRating} onChange={(event) => setMinRating(event.target.value)}>
+            <option value="">Любой рейтинг</option><option value="3">От 3 звёзд</option><option value="4">От 4 звёзд</option><option value="4.5">От 4,5 звёзд</option>
+          </select>
+          <button className="primary-button search-button">Найти исполнителей</button>
+        </form>
+        {helperMessage && <p className="muted">{helperMessage}</p>}
+        {helpers.length > 0 && <div className="order-grid helper-grid">
+          {helpers.map((helper) => <article className="order-card" key={helper.id}>
+            <div className="order-meta"><span>{helper.city}</span><span>★ {helper.rating_average.toFixed(1)} · {helper.reviews_count} отзывов</span></div>
+            <h3><a href={`/users/${helper.id}`}>{helper.name}</a></h3>
+            <p className="order-description">{helper.description || "Участник Self Market"}</p>
+            {helper.first_service && <div className="order-bottom"><strong>{helper.first_service.title}</strong><span>{helper.first_service.price} ч</span></div>}
+            <a className="back-link" href={`/users/${helper.id}`}>Открыть профиль →</a>
+          </article>)}
+        </div>}
       </section>
 
       <section className="services-layout">
