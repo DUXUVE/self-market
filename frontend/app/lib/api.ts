@@ -226,3 +226,16 @@ export function completeOrder(orderId: number, token: string) {
 export function confirmOrder(orderId: number, token: string) {
   return request<Order>(`/orders/${orderId}/confirm`, { method: "POST" }, token);
 }
+
+
+export function searchHelpers(filters: { city: string; category_id: string; min_rating: string }, token: string) {
+  const params = new URLSearchParams();
+  if (filters.city.trim()) params.set("city", filters.city.trim());
+  if (filters.category_id) params.set("category_id", filters.category_id);
+  if (filters.min_rating) params.set("min_rating", filters.min_rating);
+  return request<PublicUser[]>(`/users/search?${params.toString()}`, {}, token);
+}
+
+export function getUserServices(userId: number) {
+  return request<Service[]>(`/services?user_id=${userId}`);
+}
