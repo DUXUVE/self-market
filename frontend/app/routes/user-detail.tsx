@@ -53,6 +53,7 @@ export default function UserDetailPage() {
           <div className="avatar-placeholder">{user.name.trim().charAt(0).toUpperCase()}</div>
           <h2>{user.name}</h2>
           <p className="muted">{user.city}</p>
+          {user.description && <p className="public-user-description">{user.description}</p>}
           <div className="profile-stats">
             <div><strong>{user.rating_average.toFixed(1)}</strong><span>средний рейтинг</span></div>
             <div><strong>{user.reviews_count}</strong><span>отзывов</span></div>
