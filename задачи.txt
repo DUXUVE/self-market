@@ -17,7 +17,7 @@
     за выполнение заказа получаю часы на свой счет
 
 
-регистрация: 
+регистрация: https://habr.com/ru/articles/1017246/
     Пользователь заходит в приложение и регистрируется по номеру телефона. 
     Сразу после этого он указывает своё имя и город, загружает фото профиля или оставляет стандартную 
     аватарку. Как только регистрация завершена, система автоматически начисляет на его счёт 2 часа, 
@@ -76,3 +76,52 @@
     Он ставит оценку от одной до пяти звёзд и может написать текстовый комментарий. 
     После отправки отзыв появляется в профиле исполнителя, влияя на его общий рейтинг.
 
+
+
+
+
+скопировать https://github.com/nikul1n/home-task scripts папку 
+
+
+
+ЗАПУСК ПРОЕКТА НА ДРУГОМ КОМПЬЮТЕРЕ (Windows)
+
+Что должно быть установлено: Git, Python 3.12+, uv, Node.js (вместе с npm), PostgreSQL.
+Docker не нужен. pgAdmin необязателен.
+
+1. Скачать проект (ветка frontend содержит И backend, И frontend):
+   cd D:\Development\Projects
+   git clone -b frontend https://github.com/DUXUVE/self-market.git
+   cd self-market
+
+2. Установить зависимости backend:
+   uv sync
+
+3. Один раз создать пользователя и базу PostgreSQL.
+   В PowerShell:
+   psql -U postgres
+   В открывшейся консоли PostgreSQL выполнить:
+   CREATE USER chat_user WITH PASSWORD 'chat_secret';
+   CREATE DATABASE chat_db OWNER chat_user;
+   \q
+   (Если PostgreSQL установлен с другим паролем администратора, ввести свой пароль.)
+
+4. Создать таблицы:
+   uv run alembic upgrade head
+
+5. Во втором терминале установить frontend:
+   cd D:\Development\Projects\self-market\frontend
+   npm ci
+
+6. Запустить backend в первом терминале (из папки self-market):
+   uv run uvicorn app.main:app --reload
+
+7. Запустить frontend во втором терминале (из папки frontend):
+   npm run dev -- --host 0.0.0.0
+
+8. Открыть сайт: http://127.0.0.1:5173/
+   Swagger backend: http://127.0.0.1:8000/docs
+
+Оба терминала с запущенными серверами оставить открытыми.
+Настройки подключения к БД по умолчанию: localhost:5432, пользователь chat_user,
+пароль chat_secret, база chat_db. Если эти настройки меняются, указать новые значения в .env.
